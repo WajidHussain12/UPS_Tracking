@@ -1,0 +1,534 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Quartz;
+using Quartz.Impl;
+using Quartz.Impl.Triggers;
+using Quartz.Logging;
+using UPS_Tracking.DataContext;
+using UPS_Tracking.IDataContext;
+using UPS_Tracking.Model;
+
+namespace UPS_Tracking
+{
+    public class Program
+    {
+        private static async Task Main(string[] args)
+        {
+            
+            LogProvider.SetCurrentLogProvider(new ConsoleLogProvider());
+
+            // Grab the Scheduler instance from the Factory
+            StdSchedulerFactory factory = new StdSchedulerFactory();
+            IScheduler scheduler = await factory.GetScheduler();
+
+            // and start it off
+            await scheduler.Start();
+
+            // define the job and tie it to our HelloJob class
+            IJobDetail job1 = JobBuilder.Create<HelloJob>()
+                .WithIdentity("job1")
+                .Build();
+            
+            // Trigger the job to run now, and then repeat every 10 seconds
+            ITrigger trigger1 = TriggerBuilder.Create()
+                .WithIdentity("trigger1")
+                .StartNow()
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(11,58))
+                .Build();
+
+            IJobDetail job3 = JobBuilder.Create<HelloJob>()
+                .WithIdentity("job3")
+                .Build();
+            ITrigger trigger3 = TriggerBuilder.Create()
+                .WithIdentity("trigger3")
+                .StartNow()
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(7, 0))
+                .Build();
+
+            IJobDetail job4 = JobBuilder.Create<HelloJob>()
+                .WithIdentity("job4")
+                .Build();
+            ITrigger trigger4 = TriggerBuilder.Create()
+                .WithIdentity("trigger4")
+                .StartNow()
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(16, 0))
+                .Build();
+
+            IJobDetail job2 = JobBuilder.Create<EShipUpdateDestinations>().WithIdentity("Job2").Build();
+            ITrigger trigger2 = TriggerBuilder.Create()
+                .WithIdentity("trigger2")
+                .StartNow()
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(10).RepeatForever())
+                .Build();
+
+
+            IJobDetail pmsjob = JobBuilder.Create<PMSRegularPickups>()
+                .WithIdentity("pmsjob")
+                .Build();
+            ITrigger pmsTrigger = TriggerBuilder.Create()
+                .WithIdentity("pmsTrigger")
+                .StartNow()
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(01, 15))
+                .Build();
+
+            IJobDetail pmsClientsjob = JobBuilder.Create<PMSClientsUpdate>()
+                .WithIdentity("pmsClientsjob")
+                .Build();
+            ITrigger pmsClientsTrigger = TriggerBuilder.Create()
+                .WithIdentity("pmsClientsTrigger")
+                .StartNow()
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(15).RepeatForever())
+                .Build();
+
+
+            IJobDetail eshipSeqjob = JobBuilder.Create<EShipCourierSequence>()
+                .WithIdentity("eshipSeqjob")
+                .Build();
+            ITrigger eshipSeqTrigger = TriggerBuilder.Create()
+                .WithIdentity("eshipSeqTrigger")
+                .StartNow()
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(10).RepeatForever())
+                .Build();
+
+
+
+            // Tell quartz to schedule the job using our trigger
+            // UPS
+            await scheduler.ScheduleJob(job1, trigger1);
+            await scheduler.ScheduleJob(job3, trigger3);
+            await scheduler.ScheduleJob(job4, trigger4);
+
+
+
+            await scheduler.ScheduleJob(job2, trigger2);
+            await scheduler.ScheduleJob(pmsClientsjob, pmsClientsTrigger);
+            await scheduler.ScheduleJob(pmsjob, pmsTrigger);
+
+          //  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);
+
+
+            Console.ReadKey();
+        }
+
+        // simple log provider to get something to the console
+        private class ConsoleLogProvider : ILogProvider
+        {
+            public Logger GetLogger(string name)
+            {
+                return (level, func, exception, parameters) =>
+                {
+                    if (level >= LogLevel.Info && func != null)
+                    {
+                        Console.WriteLine("[" + DateTime.Now.ToLongTimeString() + "] [" + level + "] " + func(), parameters);
+                    }
+                    return true;
+                };
+            }
+
+            public IDisposable OpenNestedContext(string message)
+            {
+                throw new NotImplementedException();
+            }
+
+            public IDisposable OpenMappedContext(string key, object value, bool destructure = false)
+            {
+                throw new NotImplementedException();
+            }
+            
+        }
+    }
+    public class EShipUpdateDestinations : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "LogUpdateDestinations.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+                //await Console.Out.WriteLineAsync("Job from UPS Update Destination  Started!");
+                //EShipUpdateBookingDestination eShip = new EShipUpdateBookingDestination();
+                //var rs = await eShip.getCNWithDestination();
+
+                //if (rs.Count > 0)
+                //{
+                //    foreach (var item in rs)
+                //    {
+                //        var update = eShip.updateDestinationOnBooking(item);
+                //    }
+                //}
+
+                //LogMessageToFile("EShip Booking and Destination Execute Success " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+                //await Console.Out.WriteLineAsync("EShip Booking and Destination Execute Success " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+
+                #region Booking_plus_destination
+                EShipUpdateBookingDestination eShip = new EShipUpdateBookingDestination();
+
+                var eshipbooking = await eShip.GetEShipBooking();
+
+                if (eshipbooking.Count > 0 && eshipbooking != null)
+                {
+                    var res = await eShip.Add_BankBooking(eshipbooking);
+                    if (res)
+                    {
+                        
+                        var rs = await eShip.getCNWithDestination();
+
+                        if (rs.Count > 0)
+                        {
+                            foreach (var item in rs)
+                            {
+                                var update = eShip.updateDestinationOnBooking(item);
+                            }
+                        }
+
+                        var flags = await eShip.update_eship_transFlag(eshipbooking);
+
+                        LogMessageToFile(flags + "/" + eshipbooking.Count + " EShip Booking and Destination Execute Success " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+                        await Console.Out.WriteLineAsync(flags + "/" + eshipbooking.Count + " EShip Booking and Destination Execute Success " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    }
+                    else
+                    {
+                        LogMessageToFile("No Record Update for EShip booking at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+                        await Console.Out.WriteLineAsync("No Record Update for EShip booking at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    }
+
+                }
+                else
+                {
+                    LogMessageToFile("No Record Found for EShip booking at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+                    await Console.Out.WriteLineAsync("No Record Found for EShip booking at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                }
+
+                #endregion
+
+            }
+            catch (Exception ex)
+            {
+                LogMessageToFile("UPS Update Destination Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("Job from UPS Update Destination  Ended!");
+            }
+        }
+    }
+
+    public class HelloJob : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "LogUPSTracking.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+        //public async Task Execute(IJobExecutionContext context)
+        //{
+        //    try
+        //    {
+        //        var URL = "https://onlinetools.ups.com/track/v1/details/";
+        //        UPSTracking ups = new UPSTracking();
+        //        await Console.Out.WriteLineAsync("Job from UPS Started!");
+        //        var rs = await ups.getUPSAgentAWB();
+        //        if (rs.Count >= 0)
+        //        {
+        //            foreach (var item in rs)
+        //            {
+        //                HttpClient client = new HttpClient();
+        //                client.BaseAddress = new Uri(URL + item.AgentHAW_No);
+        //                client.DefaultRequestHeaders.Accept.Add(
+        //                new MediaTypeWithQualityHeaderValue("application/json"));
+        //                client.DefaultRequestHeaders.Add("AccessLicenseNumber", "9D9E1291C82DB952");
+        //                HttpResponseMessage response = client.GetAsync("").Result;
+        //                if (response.IsSuccessStatusCode)
+        //                {
+        //                    var dataObjects = response.Content.ReadAsStringAsync();
+        //                    var rsresponse = JsonConvert.DeserializeObject<UPSTrackingModel>(dataObjects.Result.ToString());
+        //                    var rsinsert = await ups.setUPSTracking(item, rsresponse);
+        //                }
+        //            }
+        //            LogMessageToFile("UPS Tracking Execute Success " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+        //            await Console.Out.WriteLineAsync("Job from UPS Ended!");
+
+        //        }
+        //    }
+        //    catch(Exception ex)
+        //    {
+        //        LogMessageToFile("UPS Tracking Execute Error : "+ ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+        //        await Console.Out.WriteLineAsync("Job from UPS Ended!");
+        //    }
+           
+            
+        //}
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+
+                var URL = "https://onlinetools.ups.com/rest/Track";
+                UPSTracking ups = new UPSTracking();
+                await Console.Out.WriteLineAsync("Job from UPS Started!");
+                var rs = await ups.getUPSAgentAWB();
+                if (rs.Count >= 0)
+                {
+                    foreach (var item in rs)
+                    {
+                        UPSTrackingRequestModel request = new UPSTrackingRequestModel()
+                        {
+                            UPSSecurity = new UPSSecurity
+                            {
+                                UsernameToken = new UsernameToken
+                                {
+                                    Username = "89W383API",
+                                    Password = "Password@123"
+                                },
+                                ServiceAccessToken = new ServiceAccessToken
+                                {
+                                    AccessLicenseNumber = "9D9E1291C82DB952"
+                                }
+                            },
+                            TrackRequest = new TrackRequest
+                            {
+                                Request = new Request
+                                {
+                                    RequestOption="1",
+                                    TransactionReference = new TransactionReference
+                                    {
+                                        CustomerContext="Test"
+                                    }
+                                },
+                                InquiryNumber = item.AgentHAW_No
+                            }
+                            
+                        };
+                        string json = JsonConvert.SerializeObject(request);
+                        StringContent data = new StringContent(json, Encoding.UTF8, "application/json");
+                        HttpClient client = new HttpClient();
+                        client.BaseAddress = new Uri(URL);
+                        client.DefaultRequestHeaders.Accept.Add(
+                        new MediaTypeWithQualityHeaderValue("application/json"));
+                        HttpResponseMessage response = client.PostAsync(URL, data).Result;
+                        if (response.IsSuccessStatusCode)
+                        {
+                            var dataObjects = response.Content.ReadAsStringAsync();
+                            var rsresponse = JsonConvert.DeserializeObject<UPSTrackingResponseModel>(dataObjects.Result.ToString());
+                            var rsinsert = await ups.setUPSTrack(item, rsresponse);
+                        }
+                    }
+                }
+                LogMessageToFile("UPS Tracking Execute Success " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("Job from UPS Ended!");
+            }
+            catch (Exception ex)
+            {
+                LogMessageToFile("UPS Tracking Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("Job from UPS Ended!");
+            }
+        }
+    }
+
+    public class PMSRegularPickups : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "PMSRegularPickups.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+                PickupRepo pick = new PickupRepo();
+                //  var rs = await pick.CreateRegularPickups();
+                var day = DateTime.Now.DayOfWeek.ToString();
+                var calendarList = await pick.getTodaysCalendar(day);
+
+                if (calendarList != null && calendarList.Count > 0) 
+                {
+                    foreach (var item in calendarList)
+                    {
+                        try
+                        {
+                            item.current_status = string.IsNullOrWhiteSpace(item.courier_id) ? 6 : 2;
+
+                            var rs = await pick.CreateRegularPickups(item);
+                            if (rs)
+                            {
+                                LogMessageToFile("Successfully Created Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                await Console.Out.WriteLineAsync("Successfully Created Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                            }
+                            else 
+                            {
+                                LogMessageToFile("No Data for Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                await Console.Out.WriteLineAsync("No Data for Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            LogMessageToFile("Error in Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                            await Console.Out.WriteLineAsync("Error in Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                        }
+                    }
+                }
+
+            }
+            catch (Exception ex)
+            {
+                LogMessageToFile("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+    }
+
+
+    public class PMSClientsUpdate : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "PMSRegularPickups.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+                PickupRepo pick = new PickupRepo();
+                var inactive_clients = await pick.getInActiveClients();
+                var rows = await pick.updatePMSClientStatus(inactive_clients);
+                if (rows > 0)
+                {
+                    LogMessageToFile("PMS clients successfully updated");
+                    await Console.Out.WriteLineAsync("PMS clients successfully updated");
+                }
+                else
+                {
+                    LogMessageToFile("PMS clients already updated");
+                    await Console.Out.WriteLineAsync("PMS clients already updated");
+                }
+
+            }
+            catch (Exception ex)
+            {
+                LogMessageToFile("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+    }
+    public class EShipCourierSequence : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "EShipCourierSequence.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+                EShipUpdateBookingDestination eShip = new EShipUpdateBookingDestination();
+                var couriers = await eShip.GetEShipCouriers();
+                foreach (var item in couriers) 
+                {
+                    try
+                    {
+
+                        var rs = await eShip.SyncEShipCourierSequence(item);
+                        LogMessageToFile(rs + " rows updated of Courier No : " + item.cour_code + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                        await Console.Out.WriteLineAsync(rs + " rows updated of Courier No : " + item.cour_code + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                        
+                    }
+                    catch (Exception ex)
+                    {
+                        LogMessageToFile("Error in sequence of Courier No : " + item.cour_code + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                        await Console.Out.WriteLineAsync("Error in sequence of Courier No : " + item.cour_code + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    }
+                }
+
+            }
+            catch (Exception ex)
+            {
+                LogMessageToFile("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+    }
+}
