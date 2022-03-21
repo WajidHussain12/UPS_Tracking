@@ -24,7 +24,7 @@
     <UpdateRequired>false</UpdateRequired>
     <MapFileExtensions>true</MapFileExtensions>
     <AutorunEnabled>true</AutorunEnabled>
-    <ApplicationRevision>38</ApplicationRevision>
+    <ApplicationRevision>51</ApplicationRevision>
     <ApplicationVersion>1.0.0.%2a</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -132,18 +132,23 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="DataContext\PickupRepo.cs" />
+    <Compile Include="DataContext\ReplicationStatusRepo.cs" />
     <Compile Include="DataContext\UPSTracking.cs" />
     <Compile Include="DataContext\EShipUpdateBookingDestination.cs" />
     <Compile Include="Handler\SingleOrArrayConverter.cs" />
     <Compile Include="IDataContext\IPickupRepo.cs" />
+    <Compile Include="IDataContext\IReplicationStatusRepo.cs" />
     <Compile Include="IDataContext\IUPSTracking.cs" />
     <Compile Include="IDataContext\IEShipUpdateBookingDestination.cs" />
     <Compile Include="Model\BankBooking.cs" />
+    <Compile Include="Model\BillingAccounts.cs" />
     <Compile Include="Model\CallPickupModel.cs" />
     <Compile Include="Model\ClientCalendar.cs" />
     <Compile Include="Model\ClientModel.cs" />
     <Compile Include="Model\Courier.cs" />
     <Compile Include="Model\EShipCNDestinationModel.cs" />
+    <Compile Include="Model\ReplicationTableModel.cs" />
+    <Compile Include="Model\SmsLogModel.cs" />
     <Compile Include="Model\UPSTrackingModel.cs" />
     <Compile Include="Model\UPSTrackingRequestModel.cs" />
     <Compile Include="Model\UPSTrackingResponseModel.cs" />

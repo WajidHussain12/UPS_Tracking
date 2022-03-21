@@ -44,7 +44,9 @@ namespace UPS_Tracking.Model
 
     public class Address
     {
-        public string AddressLine { get; set; }
+        [JsonProperty("AddressLine")]
+        [JsonConverter(typeof(SingleOrArrayConverter<string>))]
+        public List<string> AddressLine { get; set; }
         public string City { get; set; }
         public string PostalCode { get; set; }
         public string CountryCode { get; set; }

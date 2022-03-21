@@ -15,10 +15,14 @@ namespace UPS_Tracking.DataContext
     {
      //   private MySqlConnection _con;
         private MySqlConnection _conCentral;
+        private MySqlConnection _conBilling;
+        private MySqlConnection _conERP;
         public UPSTracking()
         {
           //  _con = new MySqlConnection(ConfigurationManager.ConnectionStrings["LeopardConnectionString"].ConnectionString);
             _conCentral = new MySqlConnection(ConfigurationManager.ConnectionStrings["LeopardConnectionCentral"].ConnectionString);
+            _conBilling = new MySqlConnection(ConfigurationManager.ConnectionStrings["Billing"].ConnectionString);
+            _conERP = new MySqlConnection(ConfigurationManager.ConnectionStrings["PMSLeopardConnectionString"].ConnectionString);
         }
 
         public async Task<List<ManifestingModel>> getUPSAgentAWB()
@@ -246,6 +250,83 @@ ON i.`CN_NUMBER`=h.`HAWBNo`
             {
                 await _conCentral.CloseAsync();
                 return 0;
+            }
+        }
+
+
+        public async Task<List<BillingAccounts>> getClientsFromBilling()
+        {
+
+            try
+            {
+                var query = @"SELECT 
+c.CLNT_ID AS ClientId,
+c.CLNT_NAME AS 'Name',
+c.ADDRESS AS Address,
+c.City_id AS SaleCityId,
+0 AS Saleslocationid,
+c.Sale_id AS SaleOfficerId,
+c.recovery_city AS RecoveryCityId,
+0 AS RecoverylocationId,
+c.Recover_id AS RecoveryOfficerId,
+-- 0 AS IsDeleted,
+-- 1 AS IsActive,
+-- 130 AS CreatedBy,
+-- NOW() CreatedDate,
+-- NULL AS  ModifiedBy,
+-- NULL AS  ModifiedDate,
+ct.central_id AS CentralId,
+IF(c.CLNT_STATUS_CODE='Active',1,0) AS ClientStatusCode,
+DATE_FORMAT(c.ACNT_OPEN_DATE, '%Y-%m-%d') AS AccountOpenDate,
+'' AS Industry,
+c.GST_NO AS GSTNO,
+c.NTN_NO AS NTN,
+CAST(c.City_id AS UNSIGNED) AS ReferCityID,
+CAST(c.Ref_id AS UNSIGNED) AS  ReferSalesPersonID,
+c.Cell1 AS PhoneNO
+FROM lcs_billing.client c 
+LEFT JOIN client_central ct ON ct.city_id = c.City_id AND ct.client_id = c.CLNT_ID
+
+WHERE  
+c.ACNT_OPEN_DATE BETWEEN DATE_ADD(DATE(NOW()), INTERVAL -5 DAY) AND NOW();";
+
+                await _conBilling.OpenAsync();
+                var rs = await _conBilling.QueryAsync<BillingAccounts>(query);
+                await _conBilling.CloseAsync();
+                return rs.ToList();
+
+            }
+            catch (Exception e)
+            {
+                await _conBilling.CloseAsync();
+                throw;
+            }
+        }
+
+        public async Task<int> SyncNewClientsInFinance(List<BillingAccounts> cList)
+        {
+
+            try
+            {
+//                var query = @"INSERT INTO `lcs_finance`.`op_clientbranches`(`BranchId`,`ClientId`,`Name`,`Address`,`SaleCityId`,`Saleslocationid`,`SaleOfficerId`,`RecoveryCityId`,`RecoverylocationId`,`RecoveryOfficerId`,`CreatedBy`,`CreatedDate`,`ModifiedBy`,`ModifiedDate`,`CentralId`,`ClientStatusCode`,`AccountOpenDate`,`Industry`,`GSTNO`,`NTN`,`ReferCityID`,`ReferSalesPersonID`,`PhoneNO`) 
+//Values (NULL , @ClientId , @Name ,@Address,@SaleCityId,@Saleslocationid,@SaleOfficerId,@RecoveryCityId,@RecoverylocationId,@RecoveryOfficerId,@CreatedBy,@CreatedDate,@ModifiedBy,@ModifiedDate,@CentralId,@ClientStatusCode,@AccountOpenDate,@Industry,@GSTNO,@NTN,@ReferCityID,@ReferSalesPersonID,@PhoneNO) WHERE NOT EXISTS (
+//SELECT ClientId FROM `lcs_finance`.`op_clientbranches` WHERE ClientId = @ClientId AND SaleCityId = @SaleCityId
+//) LIMIT 1;";
+                var query = @"INSERT INTO `lcs_finance`.`op_clientbranches`(`BranchId`,`ClientId`,`Name`,`Address`,`SaleCityId`,`Saleslocationid`,`SaleOfficerId`,`RecoveryCityId`,`RecoverylocationId`,`RecoveryOfficerId`,`CreatedBy`,`CreatedDate`,`ModifiedBy`,`ModifiedDate`,`CentralId`,`ClientStatusCode`,`AccountOpenDate`,`Industry`,`GSTNO`,`NTN`,`ReferCityID`,`ReferSalesPersonID`,`PhoneNO`) 
+SELECT * FROM (SELECT NULL AS bid , @ClientId AS cid , @Name AS cName ,@Address AS cAdd,@SaleCityId AS sCid,@Saleslocationid AS SLid,@SaleOfficerId AS SoId,@RecoveryCityId AS RCid,@RecoverylocationId AS RLid,@RecoveryOfficerId AS ROid,130 AS crBy ,NOW() AS crDate,NULL AS mBy,NULL AS mDate,@CentralId AS CenId,@ClientStatusCode AS CSC,@AccountOpenDate AS AOD,@Industry AS Ind,@GSTNO AS gst,@NTN AS ntn,@ReferCityID AS RCitiD,@ReferSalesPersonID AS RSPID,@PhoneNO AS pNo) AS tmp WHERE NOT EXISTS (
+SELECT ClientId FROM `lcs_finance`.`op_clientbranches` WHERE ClientId = @ClientId AND SaleCityId = @SaleCityId
+) LIMIT 1;";
+
+                await _conERP.OpenAsync();
+                var rs = await _conERP.ExecuteAsync(query , cList);
+                await _conERP.CloseAsync();
+                return rs;
+
+            }
+            catch (Exception e)
+            {
+                await _conERP.CloseAsync();
+                throw;
             }
         }
     }

@@ -12,5 +12,9 @@ namespace UPS_Tracking.IDataContext
         Task<List<ManifestingModel>> getUPSAgentAWB();
         Task<int> setUPSTracking(ManifestingModel model, UPSTrackingModel upsmodel);
         Task<int> setUPSTrack(ManifestingModel model, UPSTrackingResponseModel upsmodel);
+
+        Task<List<BillingAccounts>> getClientsFromBilling();
+
+        Task<int> SyncNewClientsInFinance(List<BillingAccounts> cList);
     }
 }

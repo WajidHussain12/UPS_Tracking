@@ -1,9 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data.SqlClient;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Quartz;
@@ -18,9 +21,77 @@ namespace UPS_Tracking
 {
     public class Program
     {
+        [DllImport("Kernel32")]
+        private static extern bool SetConsoleCtrlHandler(SetConsoleCtrlEventHandler handler, bool add);
+
+
+        private delegate bool SetConsoleCtrlEventHandler(CtrlType sig);
+
+        private enum CtrlType
+        {
+            CTRL_C_EVENT = 0,
+            CTRL_BREAK_EVENT = 1,
+            CTRL_CLOSE_EVENT = 2,
+            CTRL_LOGOFF_EVENT = 5,
+            CTRL_SHUTDOWN_EVENT = 6
+        }
+        private static bool Handler(CtrlType signal)
+        {
+            switch (signal)
+            {
+                case CtrlType.CTRL_BREAK_EVENT:
+                    sendAlertMessage("Data Sync App BREAK", "03162574896");
+                    sendAlertMessage("Data Sync App BREAK", "03454998740");
+                    return false;
+                case CtrlType.CTRL_C_EVENT:
+                    sendAlertMessage("Data Sync App CLOSE", "03162574896");
+                    sendAlertMessage("Data Sync App CLOSE", "03454998740");
+                    return false;
+                case CtrlType.CTRL_LOGOFF_EVENT:
+                    sendAlertMessage("Data Sync App LOGOFF", "03162574896");
+                    sendAlertMessage("Data Sync App LOGOFF", "03454998740");
+                    return false;
+                case CtrlType.CTRL_SHUTDOWN_EVENT:
+                    sendAlertMessage("Data Sync App SHUTDOWN", "03162574896");
+                    sendAlertMessage("Data Sync App SHUTDOWN", "03454998740");
+                    return false;
+                case CtrlType.CTRL_CLOSE_EVENT:
+                    sendAlertMessage("Data Sync App CLOSE", "03162574896");
+                    sendAlertMessage("Data Sync App CLOSE", "03454998740");
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        public static bool sendAlertMessage(string msg , string contactNo)
+        {
+            var client = new HttpClient();
+
+                client.DefaultRequestHeaders.Accept.Clear();
+                SmsLogModel smsModel = new SmsLogModel();
+                smsModel.Host = "its";
+                smsModel.UserName = "process_alert";
+                smsModel.Password = "09393";
+                smsModel.Message = msg;
+                smsModel.MobileNo = contactNo;
+
+                var json = JsonConvert.SerializeObject(smsModel);
+                var data = new StringContent(json, Encoding.UTF8, "application/json");
+
+                var rs = client.PostAsync("http://172.16.0.10/leop/api/sms/sendsms", data);
+                return rs.Result.IsSuccessStatusCode;
+
+        }
+
         private static async Task Main(string[] args)
         {
-            
+
+          //  Register the handler For SMS Alert
+
+            SetConsoleCtrlHandler(Handler, true);
+
+
             LogProvider.SetCurrentLogProvider(new ConsoleLogProvider());
 
             // Grab the Scheduler instance from the Factory
@@ -34,12 +105,12 @@ namespace UPS_Tracking
             IJobDetail job1 = JobBuilder.Create<HelloJob>()
                 .WithIdentity("job1")
                 .Build();
-            
+
             // Trigger the job to run now, and then repeat every 10 seconds
             ITrigger trigger1 = TriggerBuilder.Create()
                 .WithIdentity("trigger1")
                 .StartNow()
-                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(11,58))
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(12, 58))
                 .Build();
 
             IJobDetail job3 = JobBuilder.Create<HelloJob>()
@@ -97,6 +168,24 @@ namespace UPS_Tracking
                 .Build();
 
 
+            IJobDetail synclientsjob = JobBuilder.Create<ClientsSyncFinance>()
+                .WithIdentity("synclientsjob")
+                .Build();
+            ITrigger synclientsTrigger = TriggerBuilder.Create()
+                .WithIdentity("synclientsTrigger")
+                .StartNow()
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(180).RepeatForever())
+                .Build();
+
+            IJobDetail replicationStatusJob = JobBuilder.Create<ReplicationStatusReport>()
+             .WithIdentity("replicationStatusJob")
+             .Build();
+            ITrigger replicationStatusTrigger = TriggerBuilder.Create()
+                .WithIdentity("replicationStatusTrigger")
+                .StartNow()
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(5).RepeatForever())
+                .Build();
+
 
             // Tell quartz to schedule the job using our trigger
             // UPS
@@ -110,8 +199,11 @@ namespace UPS_Tracking
             await scheduler.ScheduleJob(pmsClientsjob, pmsClientsTrigger);
             await scheduler.ScheduleJob(pmsjob, pmsTrigger);
 
-          //  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);
+            //  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);  not used
 
+            await scheduler.ScheduleJob(synclientsjob, synclientsTrigger);
+
+            await scheduler.ScheduleJob(replicationStatusJob, replicationStatusTrigger);
 
             Console.ReadKey();
         }
@@ -232,8 +324,14 @@ namespace UPS_Tracking
             }
             catch (Exception ex)
             {
-                LogMessageToFile("UPS Update Destination Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
-                await Console.Out.WriteLineAsync("Job from UPS Update Destination  Ended!");
+                Program.sendAlertMessage("EShip Booking and Destination Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("EShip Booking and Destination Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("EShip Booking and Destination Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
+                LogMessageToFile("EShip Booking and Destination Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("EShip Booking and Destination Execute  Ended!");
             }
         }
     }
@@ -310,46 +408,55 @@ namespace UPS_Tracking
                 {
                     foreach (var item in rs)
                     {
-                        UPSTrackingRequestModel request = new UPSTrackingRequestModel()
+                        try
                         {
-                            UPSSecurity = new UPSSecurity
+                            UPSTrackingRequestModel request = new UPSTrackingRequestModel()
                             {
-                                UsernameToken = new UsernameToken
+                                UPSSecurity = new UPSSecurity
                                 {
-                                    Username = "89W383API",
-                                    Password = "Password@123"
-                                },
-                                ServiceAccessToken = new ServiceAccessToken
-                                {
-                                    AccessLicenseNumber = "9D9E1291C82DB952"
-                                }
-                            },
-                            TrackRequest = new TrackRequest
-                            {
-                                Request = new Request
-                                {
-                                    RequestOption="1",
-                                    TransactionReference = new TransactionReference
+                                    UsernameToken = new UsernameToken
                                     {
-                                        CustomerContext="Test"
+                                        Username = "89W383API",
+                                        Password = "Password@123"
+                                    },
+                                    ServiceAccessToken = new ServiceAccessToken
+                                    {
+                                        AccessLicenseNumber = "9D9E1291C82DB952"
                                     }
                                 },
-                                InquiryNumber = item.AgentHAW_No
+                                TrackRequest = new TrackRequest
+                                {
+                                    Request = new Request
+                                    {
+                                        RequestOption = "1",
+                                        TransactionReference = new TransactionReference
+                                        {
+                                            CustomerContext = "Test"
+                                        }
+                                    },
+                                    InquiryNumber = item.AgentHAW_No
+                                }
+
+                            };
+                            string json = JsonConvert.SerializeObject(request);
+                            StringContent data = new StringContent(json, Encoding.UTF8, "application/json");
+                            HttpClient client = new HttpClient();
+                            client.BaseAddress = new Uri(URL);
+                            client.DefaultRequestHeaders.Accept.Add(
+                            new MediaTypeWithQualityHeaderValue("application/json"));
+                            HttpResponseMessage response = client.PostAsync(URL, data).Result;
+                            if (response.IsSuccessStatusCode)
+                            {
+                                var dataObjects = response.Content.ReadAsStringAsync();
+                                var rsresponse = JsonConvert.DeserializeObject<UPSTrackingResponseModel>(dataObjects.Result.ToString());
+                                var rsinsert = await ups.setUPSTrack(item, rsresponse);
                             }
-                            
-                        };
-                        string json = JsonConvert.SerializeObject(request);
-                        StringContent data = new StringContent(json, Encoding.UTF8, "application/json");
-                        HttpClient client = new HttpClient();
-                        client.BaseAddress = new Uri(URL);
-                        client.DefaultRequestHeaders.Accept.Add(
-                        new MediaTypeWithQualityHeaderValue("application/json"));
-                        HttpResponseMessage response = client.PostAsync(URL, data).Result;
-                        if (response.IsSuccessStatusCode)
+
+                        }
+                        catch (Exception ex)
                         {
-                            var dataObjects = response.Content.ReadAsStringAsync();
-                            var rsresponse = JsonConvert.DeserializeObject<UPSTrackingResponseModel>(dataObjects.Result.ToString());
-                            var rsinsert = await ups.setUPSTrack(item, rsresponse);
+                            LogMessageToFile("UPS Tracking Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                            await Console.Out.WriteLineAsync("Error in UPS AWB# "+item.AgentHAW_No + " - " + ex.Message.ToString());
                         }
                     }
                 }
@@ -358,6 +465,12 @@ namespace UPS_Tracking
             }
             catch (Exception ex)
             {
+                Program.sendAlertMessage("UPS Tracking Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("UPS Tracking Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("UPS Tracking Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
                 LogMessageToFile("UPS Tracking Execute Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 await Console.Out.WriteLineAsync("Job from UPS Ended!");
             }
@@ -425,6 +538,12 @@ namespace UPS_Tracking
             }
             catch (Exception ex)
             {
+                Program.sendAlertMessage("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
                 LogMessageToFile("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 await Console.Out.WriteLineAsync("PMS Regular Pickup Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
             }
@@ -474,6 +593,12 @@ namespace UPS_Tracking
             }
             catch (Exception ex)
             {
+                Program.sendAlertMessage("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
                 LogMessageToFile("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 await Console.Out.WriteLineAsync("PMS clients Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
             }
@@ -526,8 +651,161 @@ namespace UPS_Tracking
             }
             catch (Exception ex)
             {
+                Program.sendAlertMessage("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
                 LogMessageToFile("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 await Console.Out.WriteLineAsync("EShip Sequence Update Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+    }
+
+
+    public class ClientsSyncFinance : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "ClientsSyncInFinance.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+                UPSTracking repo = new UPSTracking();
+                var cList = await repo.getClientsFromBilling();
+
+                var rs = await repo.SyncNewClientsInFinance(cList);
+
+                if (rs > 0)
+                {
+                    LogMessageToFile(rs + " new clients synced in Finance at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    await Console.Out.WriteLineAsync(rs + " new clients synced in Finance at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+                }
+                else 
+                {
+                    LogMessageToFile("No clients to sync at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    await Console.Out.WriteLineAsync("No clients to sync at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                }
+
+            }
+            catch (Exception ex)
+            {
+                Program.sendAlertMessage("ClientsSyncInFinance Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("ClientsSyncInFinance Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("ClientsSyncInFinance Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
+                LogMessageToFile("ClientsSyncInFinance Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("ClientsSyncInFinance Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+    }
+
+
+    public class ReplicationStatusReport : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "ReplicationStatusReport.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+            
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+
+                
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+
+                ReplicationStatusRepo repo = new ReplicationStatusRepo();
+                List<ReplicationTableModel> list = new List<ReplicationTableModel>();
+                string[] servers = { "Mis", "MisOld" , "LeopardConnectionCentral" };
+
+                var tables = await repo.getTables();
+
+                foreach (var t in tables)
+                {
+                    var centralRecords = await repo.getCurrentTableRecords(t.table_id, "LeopardConnectionCentral");
+
+                    foreach (var s in servers)
+                    {
+                        
+                        var model = new ReplicationTableModel()
+                        {
+                            table_id = t.table_id,
+                            table_code = t.table_code,
+                            server_name = s == "LeopardConnectionCentral" ? "Central_Server" : s == "Mis" ? "MIS_Unix" : "MIS_Windows",
+                            total_records = s == "LeopardConnectionCentral" ? centralRecords : await repo.getCurrentTableRecords(t.table_id,s),
+                            difference = centralRecords
+
+                        };
+
+                        model.difference = model.difference - model.total_records;
+                        model.color = model.difference == 0 ? "Green" : model.difference < 1000 ? "Blue" : "Red";
+
+                        list.Add(model);
+                    }
+                }
+
+                var rowsAffected = await repo.saveStatus(list);
+
+                if (rowsAffected > 0)
+                {
+                    LogMessageToFile("Replication Status Updated at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    await Console.Out.WriteLineAsync("Replication Status Updated at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+
+                }
+                else
+                {
+                    LogMessageToFile("Unable to update Replication Status at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    await Console.Out.WriteLineAsync("Unable to update Replication Status at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.sendAlertMessage("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03228989654");
+
+                Program.sendAlertMessage("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
+                LogMessageToFile("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
             }
         }
     }
