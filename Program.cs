@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Configuration;
 using System.Data.SqlClient;
 using System.IO;
 using System.Net.Http;
@@ -16,6 +17,9 @@ using Quartz.Logging;
 using UPS_Tracking.DataContext;
 using UPS_Tracking.IDataContext;
 using UPS_Tracking.Model;
+using System.Linq;
+using System.Net.Mail;
+using System.Net;
 
 namespace UPS_Tracking
 {
@@ -66,7 +70,10 @@ namespace UPS_Tracking
 
         public static bool sendAlertMessage(string msg , string contactNo)
         {
-            var client = new HttpClient();
+            var allowSMS = ConfigurationManager.AppSettings.Get("SendSMSAlert");
+            if (allowSMS == "true")
+            {
+                var client = new HttpClient();
 
                 client.DefaultRequestHeaders.Accept.Clear();
                 SmsLogModel smsModel = new SmsLogModel();
@@ -81,6 +88,11 @@ namespace UPS_Tracking
 
                 var rs = client.PostAsync("http://172.16.0.10/leop/api/sms/sendsms", data);
                 return rs.Result.IsSuccessStatusCode;
+            }
+            else
+            {
+                return true;
+            }
 
         }
 
@@ -186,24 +198,35 @@ namespace UPS_Tracking
                 .WithSimpleSchedule(x => x.WithIntervalInMinutes(5).RepeatForever())
                 .Build();
 
+            IJobDetail eshipEmailJob = JobBuilder.Create<EShipEmail>()
+             .WithIdentity("eshipEmailJob")
+             .Build();
+            ITrigger eshipEmailTrigger = TriggerBuilder.Create()
+                .WithIdentity("eshipEmailTrigger")
+                .StartNow()
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(5).RepeatForever())
+                .Build();
+
 
             // Tell quartz to schedule the job using our trigger
             // UPS
-            await scheduler.ScheduleJob(job1, trigger1);
-            await scheduler.ScheduleJob(job3, trigger3);
-            await scheduler.ScheduleJob(job4, trigger4);
+            //await scheduler.ScheduleJob(job1, trigger1);
+            //await scheduler.ScheduleJob(job3, trigger3);
+            //await scheduler.ScheduleJob(job4, trigger4);
 
 
 
-            await scheduler.ScheduleJob(job2, trigger2);
-            await scheduler.ScheduleJob(pmsClientsjob, pmsClientsTrigger);
-            await scheduler.ScheduleJob(pmsjob, pmsTrigger);
+            //await scheduler.ScheduleJob(job2, trigger2);
+            //await scheduler.ScheduleJob(pmsClientsjob, pmsClientsTrigger);
+            //await scheduler.ScheduleJob(pmsjob, pmsTrigger);
 
-            //  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);  not used
+            ////  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);  not used
 
-            await scheduler.ScheduleJob(synclientsjob, synclientsTrigger);
+            //await scheduler.ScheduleJob(synclientsjob, synclientsTrigger);
 
-            await scheduler.ScheduleJob(replicationStatusJob, replicationStatusTrigger);
+            //await scheduler.ScheduleJob(replicationStatusJob, replicationStatusTrigger);
+
+            await scheduler.ScheduleJob(eshipEmailJob, eshipEmailTrigger);
 
             Console.ReadKey();
         }
@@ -507,6 +530,7 @@ namespace UPS_Tracking
                 var day = DateTime.Now.DayOfWeek.ToString();
                 var calendarList = await pick.getTodaysCalendar(day);
 
+
                 if (calendarList != null && calendarList.Count > 0) 
                 {
                     foreach (var item in calendarList)
@@ -806,6 +830,234 @@ namespace UPS_Tracking
 
                 LogMessageToFile("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 await Console.Out.WriteLineAsync("ReplicationStatusReport Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+    }
+
+    public class EShipEmail : IJob
+    {
+        private static void LogMessageToFile(string msg, string filename = "EShipEmail.txt")
+        {
+            string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, filename);
+
+            System.IO.StreamWriter sw = System.IO.File.AppendText(path);
+
+
+            try
+            {
+                string logLine = System.String.Format(
+                    "{0:G}: {1}.", System.DateTime.Now, msg);
+                sw.WriteLine(logLine);
+
+
+            }
+            finally
+            {
+                sw.Close();
+            }
+        }
+
+        public async Task Execute(IJobExecutionContext context)
+        {
+            try
+            {
+                EShipUpdateBookingDestination eShip = new EShipUpdateBookingDestination();
+
+                var unsentData = await eShip.getDataForEmails();
+                var shipperEmails = await eShip.getShipperEmails();
+
+                if(unsentData != null && unsentData.Any())
+                {
+                    foreach (var item in unsentData.GroupBy(x => new { x.Client_Id, x.Station_Id }))
+                    {
+
+                        var toEmailList = shipperEmails.Where(x => x.client_id == Convert.ToInt32(item.Key.Client_Id) && x.station_id == Convert.ToInt32(item.Key.Station_Id)).ToList();
+
+                        if (toEmailList != null && toEmailList.Any())
+                        {
+                            try
+                            {
+                                foreach (var cn in item)
+                                {
+
+                                    cn.Client_Id = toEmailList.FirstOrDefault().client_id.ToString();
+                                    cn.Shipper_Name = toEmailList.FirstOrDefault().shipper_name;
+                                    cn.Email = toEmailList.FirstOrDefault().email;
+
+                                }
+
+                                var t = SendEShipEmails(item.OrderBy(x=>x.Cn_Number).ToList());
+                                t.Wait();
+                                if (t.IsCompleted && !t.IsFaulted && !t.IsCanceled)
+                                {
+                                    await eShip.markEmailSent(item.ToList());
+                                    LogMessageToFile("EShip email successfully sent to client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                                    await Console.Out.WriteLineAsync("EShip email successfully sent to client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                                }
+                                else
+                                {
+                                    LogMessageToFile("EShip email unsuccessful of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                                    await Console.Out.WriteLineAsync("EShip email unsuccessful of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                                }
+                            }
+                            catch(Exception ex)
+                            {
+                                LogMessageToFile("EShip email error : "+ex.InnerException.Message+" of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                                await Console.Out.WriteLineAsync("EShip email error : " + ex.InnerException.Message + " of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                            }
+
+                        }
+                        else
+                        {
+                            LogMessageToFile("Email not set of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                            await Console.Out.WriteLineAsync("Email not set of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                        }
+
+
+                    }
+                }
+                else
+                {
+                    LogMessageToFile("No unsent email found at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                    await Console.Out.WriteLineAsync("No unsent email found at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                }
+                
+            }
+            catch (Exception ex)
+            {
+                Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+
+                Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+
+                Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+
+                LogMessageToFile("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                await Console.Out.WriteLineAsync("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+            }
+        }
+
+        public async Task SendEShipEmails(List<BankBooking> model)
+        {
+            DateTime bookingdate = Convert.ToDateTime(model.FirstOrDefault().Booking_Date);
+            var rows = "";
+            var EmailToSent = "";
+
+            foreach (var i in model)
+            {
+                EmailToSent = i.Email;
+                rows += $@"
+                <tr>
+                <td>{i.Cn_Number}</td>
+                <td>{i.Origin}</td>
+                <td>{i.Destination}</td>
+                <td>{bookingdate.ToString("dd-MM-yyyy")}</td>
+                <td>{i.Shipment}</td>
+                <td>{i.Pcs}</td>
+                <td>{i.Customer_Name}</td>
+                </tr>";
+            }
+
+            var header = $@"Dear Customer <b>" + model.FirstOrDefault().Client_Id + @" - " + model.FirstOrDefault().Shipper_Name + @"</b> !<br>
+Please find attached receipt(s). of consignments booked on " + bookingdate.ToString("ddMMM") + "'" + bookingdate.ToString("yyyy") + @" and summary below for your record.
+In case of any query please consult your sale person or you can call at 021-111-300-786.";
+
+
+            var html = $@"{header}
+                                <br><br>
+                                <table border='1'>
+                                    <thead>
+                                        <tr>
+                                            <th>CN</th>
+                                            <th>Origin</th>
+                                            <th>Destination</th>                                          
+                                            <th>Booking Date</th>
+                                            <th>Service</th>
+                                            <th>Pcs</th>
+                                            <th>Consignee</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {rows}
+                                    </tbody>
+                                </table>
+                                <br>
+                                <br>
+                                <p><b>Disclaimer:</b> Information being sent you is for your ready reference only and may differ from our final invoice due to necessary maintenance of this activity.</p>";
+
+            var subject = "Eshipbooking Detail Summary: Acc_no : " + model.FirstOrDefault().Client_Id + " BookingDate : " + bookingdate.ToString("dd-MM-yyyy");
+
+
+            bool EnableDemoEmail = Convert.ToBoolean(ConfigurationManager.AppSettings["EnableDemoEmail"]);
+
+            if (EnableDemoEmail)
+            {
+                 await SendEmail("saad.nayyer@leopardscourier.com", html, subject, ccemails: "sqa@leopardscourier.com,umer.ahmed@leopardscourier.com");
+            }
+            else
+            {
+                await SendEmail(EmailToSent, html, subject, bccmails: "umer.ahmed@leopardscourier.com,asif@leopardscourier.com,mailreceiving.khi@leopardscourier.com,sqa@leopardscourier.com");
+
+            }
+        }
+
+        public async Task SendEmail(string emailAddress, string html, string subject = null, AlternateView alternateViewHtml = null, Attachment file = null, string bccmails = null, string ccemails = null)
+        {
+            MailMessage mail = new MailMessage();
+            mail.To.Add(emailAddress);
+            mail.From = new MailAddress(ConfigurationManager.AppSettings["Email"].ToString());
+            mail.Subject = string.IsNullOrEmpty(subject) ? ConfigurationManager.AppSettings["Subject"].ToString() : subject;
+
+            if (!string.IsNullOrEmpty(bccmails))
+            {
+                if (bccmails.Contains(","))
+                {
+                    bccmails.Split(',').ToList().ForEach(x =>
+                    {
+                        mail.Bcc.Add(new MailAddress(x));
+                    });
+                }
+                else
+                {
+                    mail.Bcc.Add(new MailAddress(bccmails));
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ccemails))
+            {
+                if (ccemails.Contains(","))
+                {
+                    ccemails.Split(',').ToList().ForEach(x =>
+                    {
+                        mail.CC.Add(new MailAddress(x));
+                    });
+                }
+                else
+                {
+                    mail.CC.Add(new MailAddress(ccemails));
+                }
+            }
+
+            mail.IsBodyHtml = true;
+            SmtpClient smtp = new SmtpClient();
+            smtp.Host = ConfigurationManager.AppSettings["Host"].ToString();
+            smtp.Credentials = new NetworkCredential
+                 (ConfigurationManager.AppSettings["Email"].ToString(), ConfigurationManager.AppSettings["Password"].ToString());
+            smtp.Port = 587;
+            if (alternateViewHtml != null) mail.AlternateViews.Add(alternateViewHtml);
+            if (file != null) mail.Attachments.Add(file);
+
+            string body = html;
+            mail.Body = body;
+            smtp.EnableSsl = false;
+
+            try
+            {
+                await smtp.SendMailAsync(mail);
+
+            }
+            catch (Exception)
+            {
+                throw;
             }
         }
     }

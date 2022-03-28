@@ -23,5 +23,10 @@ namespace UPS_Tracking.IDataContext
         Task<int> SyncEShipCourierSequence(Courier c);
 
         Task<int> update_eship_transFlag(List<BankBooking> b);
+
+        Task<List<ShipperEmails>> getShipperEmails();
+
+        Task<List<BankBooking>> getDataForEmails();
+        Task<int> markEmailSent(List<BankBooking> cNs);
     }
 }

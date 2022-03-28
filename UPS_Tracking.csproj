@@ -24,7 +24,7 @@
     <UpdateRequired>false</UpdateRequired>
     <MapFileExtensions>true</MapFileExtensions>
     <AutorunEnabled>true</AutorunEnabled>
-    <ApplicationRevision>51</ApplicationRevision>
+    <ApplicationRevision>55</ApplicationRevision>
     <ApplicationVersion>1.0.0.%2a</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -148,6 +148,7 @@
     <Compile Include="Model\Courier.cs" />
     <Compile Include="Model\EShipCNDestinationModel.cs" />
     <Compile Include="Model\ReplicationTableModel.cs" />
+    <Compile Include="Model\ShipperEmails.cs" />
     <Compile Include="Model\SmsLogModel.cs" />
     <Compile Include="Model\UPSTrackingModel.cs" />
     <Compile Include="Model\UPSTrackingRequestModel.cs" />

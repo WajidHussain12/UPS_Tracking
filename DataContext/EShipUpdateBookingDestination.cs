@@ -265,5 +265,69 @@ FROM `oms_leopards`.`eship_courier` c;";
                 throw;
             }
         }
+
+        public async Task<List<ShipperEmails>> getShipperEmails()
+        {
+            try
+            {
+                await _conCentral.OpenAsync();
+                var rs = await _conCentral.QueryAsync<ShipperEmails>("CALL `lcs_eshipment`.`sp_ref_getShipperEmails`();");
+                await _conCentral.CloseAsync();
+                return rs.ToList();
+            }
+            catch (Exception ex)
+            {
+                await _conCentral.CloseAsync();
+                throw ex;
+            }
+        }
+
+        public async Task<List<BankBooking>> getDataForEmails()
+        {
+            try
+            {
+
+                var query = @"CALL lcs_eshipment.sp_getBookingDataForEmail();";
+
+                await _conCentral.OpenAsync();
+                var rs = await _conCentral.QueryAsync<BankBooking>(query);
+                await _conCentral.CloseAsync();
+
+                return rs.ToList();
+            }
+            catch (Exception ex)
+            {
+                await _conCentral.CloseAsync();
+
+                throw ex;
+            }
+
+        }
+
+        public async Task<int> markEmailSent(List<BankBooking> cNs)
+        {
+            try
+            {
+                var query = @"UPDATE `lcs_eshipment`.`eship_transaction_booking` b
+SET b.`is_email_sent` = 1
+WHERE b.`CN_NUMBER`IN @cnNumbers;";
+
+                await _conCentral.OpenAsync();
+
+
+                var rs = await _conCentral.ExecuteAsync(query, new { cnNumbers = cNs.Select(x=>x.Cn_Number).ToList() });
+
+                await _conCentral.CloseAsync();
+
+                return rs;
+
+            }
+            catch (Exception ex)
+            {
+                await _conCentral.CloseAsync();
+                throw;
+            }
+
+        }
     }
 }
