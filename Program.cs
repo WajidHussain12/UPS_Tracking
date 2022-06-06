@@ -157,7 +157,8 @@ namespace UPS_Tracking
             ITrigger pmsTrigger = TriggerBuilder.Create()
                 .WithIdentity("pmsTrigger")
                 .StartNow()
-                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(01, 15))
+                // .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(11,41))
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(20).RepeatForever())
                 .Build();
 
             IJobDetail pmsClientsjob = JobBuilder.Create<PMSClientsUpdate>()
@@ -204,27 +205,27 @@ namespace UPS_Tracking
             ITrigger eshipEmailTrigger = TriggerBuilder.Create()
                 .WithIdentity("eshipEmailTrigger")
                 .StartNow()
-                .WithSimpleSchedule(x => x.WithIntervalInMinutes(5).RepeatForever())
+                .WithSimpleSchedule(x => x.WithIntervalInMinutes(15).RepeatForever())
                 .Build();
 
 
             // Tell quartz to schedule the job using our trigger
             // UPS
-            //await scheduler.ScheduleJob(job1, trigger1);
-            //await scheduler.ScheduleJob(job3, trigger3);
-            //await scheduler.ScheduleJob(job4, trigger4);
+            await scheduler.ScheduleJob(job1, trigger1);
+            await scheduler.ScheduleJob(job3, trigger3);
+            await scheduler.ScheduleJob(job4, trigger4);
 
 
 
-            //await scheduler.ScheduleJob(job2, trigger2);
-            //await scheduler.ScheduleJob(pmsClientsjob, pmsClientsTrigger);
-            //await scheduler.ScheduleJob(pmsjob, pmsTrigger);
+            await scheduler.ScheduleJob(job2, trigger2);
+            await scheduler.ScheduleJob(pmsClientsjob, pmsClientsTrigger);
+            await scheduler.ScheduleJob(pmsjob, pmsTrigger);
 
-            ////  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);  not used
+            //  await scheduler.ScheduleJob(eshipSeqjob, eshipSeqTrigger);  not used
 
-            //await scheduler.ScheduleJob(synclientsjob, synclientsTrigger);
+            await scheduler.ScheduleJob(synclientsjob, synclientsTrigger);
 
-            //await scheduler.ScheduleJob(replicationStatusJob, replicationStatusTrigger);
+            await scheduler.ScheduleJob(replicationStatusJob, replicationStatusTrigger);
 
             await scheduler.ScheduleJob(eshipEmailJob, eshipEmailTrigger);
 
@@ -329,6 +330,8 @@ namespace UPS_Tracking
                     }
                     else
                     {
+                        var flags = await eShip.update_eship_transFlag(eshipbooking);
+
                         LogMessageToFile("No Record Update for EShip booking at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
 
                         await Console.Out.WriteLineAsync("No Record Update for EShip booking at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
@@ -528,37 +531,52 @@ namespace UPS_Tracking
                 PickupRepo pick = new PickupRepo();
                 //  var rs = await pick.CreateRegularPickups();
                 var day = DateTime.Now.DayOfWeek.ToString();
-                var calendarList = await pick.getTodaysCalendar(day);
 
+                var flag = await pick.getProcessHistory(DateTime.Now.ToString("yyyy-MM-dd"));
 
-                if (calendarList != null && calendarList.Count > 0) 
+                if(flag == 0)
                 {
-                    foreach (var item in calendarList)
+                     var calendarList = await pick.getTodaysCalendar(day);
+                     // var calendarList = new List<CallPickupModel>();
+
+                    if (calendarList != null && calendarList.Count > 0)
                     {
-                        try
+                        foreach (var item in calendarList)
                         {
-                            item.current_status = string.IsNullOrWhiteSpace(item.courier_id) ? 6 : 2;
+                            try
+                            {
+                                item.current_status = string.IsNullOrWhiteSpace(item.courier_id) ? 6 : 2;
 
-                            var rs = await pick.CreateRegularPickups(item);
-                            if (rs)
-                            {
-                                LogMessageToFile("Successfully Created Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
-                                await Console.Out.WriteLineAsync("Successfully Created Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                var rs = await pick.CreateRegularPickups(item);
+                                if (rs)
+                                {
+                                    LogMessageToFile("Successfully Created Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                    await Console.Out.WriteLineAsync("Successfully Created Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                }
+                                else
+                                {
+                                    LogMessageToFile("No Data for Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                    await Console.Out.WriteLineAsync("No Data for Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                }
                             }
-                            else 
+                            catch (Exception ex)
                             {
-                                LogMessageToFile("No Data for Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
-                                await Console.Out.WriteLineAsync("No Data for Pickup of Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                LogMessageToFile("Error in Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
+                                await Console.Out.WriteLineAsync("Error in Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
                             }
                         }
-                        catch (Exception ex)
-                        {
-                            LogMessageToFile("Error in Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
-                            await Console.Out.WriteLineAsync("Error in Calendar ID : " + item.calendar_id + " , Day : " + day + " , Client ID : " + item.ClientId + " , ClientName : " + item.ClientName);
-                        }
+
                     }
-                }
 
+                    await pick.updateProcessHistory("PMS", "RegPickups", DateTime.Now.ToString("yyyy-MM-dd"));
+
+                    await Console.Out.WriteLineAsync("PMS Process Completed !!!");
+                }
+                else
+                {
+                    await Console.Out.WriteLineAsync("PMS Already Processed !!!");
+                }
+                
             }
             catch (Exception ex)
             {
@@ -864,29 +882,32 @@ namespace UPS_Tracking
                 EShipUpdateBookingDestination eShip = new EShipUpdateBookingDestination();
 
                 var unsentData = await eShip.getDataForEmails();
-                var shipperEmails = await eShip.getShipperEmails();
 
-                if(unsentData != null && unsentData.Any())
+                // BILLING PROFILE USED FROM NOW - 20-April-2022
+                //   var shipperEmails = await eShip.getShipperEmails();
+
+                if (unsentData != null && unsentData.Any())
                 {
                     foreach (var item in unsentData.GroupBy(x => new { x.Client_Id, x.Station_Id }))
                     {
+                        // BILLING PROFILE USED FROM NOW - 20-April-2022
+                       // var toEmailList = shipperEmails.Where(x => x.client_id == Convert.ToInt32(item.Key.Client_Id) && x.station_id == Convert.ToInt32(item.Key.Station_Id)).ToList();
 
-                        var toEmailList = shipperEmails.Where(x => x.client_id == Convert.ToInt32(item.Key.Client_Id) && x.station_id == Convert.ToInt32(item.Key.Station_Id)).ToList();
-
-                        if (toEmailList != null && toEmailList.Any())
+                        if (true)
                         {
                             try
                             {
-                                foreach (var cn in item)
-                                {
+                                // BILLING PROFILE USED FROM NOW - 20-April-2022
+                                //foreach (var cn in item)
+                                //{
 
-                                    cn.Client_Id = toEmailList.FirstOrDefault().client_id.ToString();
-                                    cn.Shipper_Name = toEmailList.FirstOrDefault().shipper_name;
-                                    cn.Email = toEmailList.FirstOrDefault().email;
+                                //    cn.Client_Id = toEmailList.FirstOrDefault().client_id.ToString();
+                                //    cn.Shipper_Name = toEmailList.FirstOrDefault().shipper_name;
+                                //    cn.Email = toEmailList.FirstOrDefault().email;
 
-                                }
+                                //}
 
-                                var t = SendEShipEmails(item.OrderBy(x=>x.Cn_Number).ToList());
+                                var t = SendEShipEmails(item.OrderBy(x=>x.Cn_Number).ToList(),"","");
                                 t.Wait();
                                 if (t.IsCompleted && !t.IsFaulted && !t.IsCanceled)
                                 {
@@ -896,12 +917,26 @@ namespace UPS_Tracking
                                 }
                                 else
                                 {
+                                    await eShip.markEmailSent(item.ToList());
+
+                                    await SendEShipEmails(item.OrderBy(x => x.Cn_Number).ToList(), $@"<b>UNABLE TO SENT EMAIL TO BELOW CUSTOMER</b><br><br>", "EShip Email Failed : " + item.FirstOrDefault().Email);
+
+                                    item.FirstOrDefault().Remarks = "UNABLE TO SENT EMAIL TO BELOW CUSTOMER";
+                                    await eShip.logFailureEmails(item.FirstOrDefault());
+
                                     LogMessageToFile("EShip email unsuccessful of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                                     await Console.Out.WriteLineAsync("EShip email unsuccessful of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                                 }
                             }
                             catch(Exception ex)
                             {
+                                await eShip.markEmailSent(item.ToList());
+                                
+                                await SendEShipEmails(item.OrderBy(x => x.Cn_Number).ToList(), $@"<b>" + ex.InnerException.Message + $@"</b><br><br>", "EShip Email Failed : "+ item.FirstOrDefault().Email);
+
+                                item.FirstOrDefault().Remarks = ex.InnerException.Message;
+                                await eShip.logFailureEmails(item.FirstOrDefault());
+
                                 LogMessageToFile("EShip email error : "+ex.InnerException.Message+" of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                                 await Console.Out.WriteLineAsync("EShip email error : " + ex.InnerException.Message + " of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                             }
@@ -910,7 +945,7 @@ namespace UPS_Tracking
                         else
                         {
                             LogMessageToFile("Email not set of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
-                            await Console.Out.WriteLineAsync("Email not set of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                          //  await Console.Out.WriteLineAsync("Email not set of client : " + item.Key.Client_Id + " and station : " + item.Key.Station_Id + " at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                         }
 
 
@@ -918,8 +953,8 @@ namespace UPS_Tracking
                 }
                 else
                 {
-                    LogMessageToFile("No unsent email found at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
-                    await Console.Out.WriteLineAsync("No unsent email found at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                  //  LogMessageToFile("No unsent email found at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
+                  //  await Console.Out.WriteLineAsync("No unsent email found at " + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 }
                 
             }
@@ -936,17 +971,19 @@ namespace UPS_Tracking
             }
         }
 
-        public async Task SendEShipEmails(List<BankBooking> model)
+        public async Task SendEShipEmails(List<BankBooking> model , string errormsg , string errorsubject)
         {
             DateTime bookingdate = Convert.ToDateTime(model.FirstOrDefault().Booking_Date);
             var rows = "";
             var EmailToSent = "";
 
+            var counter = 1;
             foreach (var i in model)
             {
                 EmailToSent = i.Email;
                 rows += $@"
                 <tr>
+                <td>{counter}</td>
                 <td>{i.Cn_Number}</td>
                 <td>{i.Origin}</td>
                 <td>{i.Destination}</td>
@@ -954,11 +991,15 @@ namespace UPS_Tracking
                 <td>{i.Shipment}</td>
                 <td>{i.Pcs}</td>
                 <td>{i.Customer_Name}</td>
+                <td>{i.Reference_No}</td>
                 </tr>";
+
+                counter++;
             }
 
-            var header = $@"Dear Customer <b>" + model.FirstOrDefault().Client_Id + @" - " + model.FirstOrDefault().Shipper_Name + @"</b> !<br>
-Please find attached receipt(s). of consignments booked on " + bookingdate.ToString("ddMMM") + "'" + bookingdate.ToString("yyyy") + @" and summary below for your record.
+
+            var header = errormsg +  $@"Dear Customer <b>" + model.FirstOrDefault().Client_Id + @" - " + model.FirstOrDefault().Shipper_Name + @"</b> !<br>
+Please find attached receipt(s). of consignments booked on " + bookingdate.ToString("ddMMM") + "'" + bookingdate.ToString("yyyy") + @" by our staff ("+model.FirstOrDefault().Cour_Id+@") and summary below for your record.
 In case of any query please consult your sale person or you can call at 021-111-300-786.";
 
 
@@ -967,6 +1008,7 @@ In case of any query please consult your sale person or you can call at 021-111-
                                 <table border='1'>
                                     <thead>
                                         <tr>
+                                            <th>S.No</th>
                                             <th>CN</th>
                                             <th>Origin</th>
                                             <th>Destination</th>                                          
@@ -974,6 +1016,7 @@ In case of any query please consult your sale person or you can call at 021-111-
                                             <th>Service</th>
                                             <th>Pcs</th>
                                             <th>Consignee</th>
+                                            <th>Ref #</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -995,7 +1038,14 @@ In case of any query please consult your sale person or you can call at 021-111-
             }
             else
             {
-                await SendEmail(EmailToSent, html, subject, bccmails: "umer.ahmed@leopardscourier.com,asif@leopardscourier.com,mailreceiving.khi@leopardscourier.com,sqa@leopardscourier.com");
+                if (!string.IsNullOrWhiteSpace(errorsubject))
+                {
+                    await SendEmail("asif@leopardscourier.com,mailreceiving.khi@leopardscourier.com", html, errorsubject, bccmails: "sqa@leopardscourier.com,umer.ahmed@leopardscourier.com");
+                }
+                else
+                {
+                    await SendEmail(EmailToSent, html, subject, bccmails: "umer.ahmed@leopardscourier.com,asif@leopardscourier.com,mailreceiving.khi@leopardscourier.com,sqa@leopardscourier.com");
+                }
 
             }
         }

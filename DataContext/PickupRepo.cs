@@ -62,7 +62,7 @@ NULL AS reasonId,
 c.`CLNT_STATUS_CODE` as client_status
 FROM `lcs_pms`.`pms_trans_client` c
 INNER JOIN `lcs_pms`.`pms_trans_calendar` ca ON ca.`client_p_id` = c.`Client_p_id`
-WHERE ca.`day` = '" + day + "' AND c.`CLNT_STATUS_CODE` = 'ACTIVE';";
+WHERE ca.`day` = '" + day + "' AND c.`CLNT_STATUS_CODE` = 'ACTIVE' AND c.IsScheduleActive = 1";
 
                 await _conPMS.OpenAsync();
                 var rs = await _conPMS.QueryAsync<CallPickupModel>(query);
@@ -167,6 +167,45 @@ WHERE ca.`day` = '" + day + "' AND c.`CLNT_STATUS_CODE` = 'ACTIVE';";
                 await _conPMS.CloseAsync();
 
                 throw;
+            }
+        }
+
+
+        public async Task<int> getProcessHistory(string date)
+        {
+            try
+            {
+                var query = @"SELECT COUNT(p.id)
+FROM lcs_setup.auto_processes p
+WHERE p.app_name = 'PMS' AND p.process_name = 'RegPickups' AND p.for_date = '"+ date + "';";
+
+                await _conPMS.OpenAsync();
+                var rs = await _conPMS.QueryFirstOrDefaultAsync<int>(query);
+                await _conPMS.CloseAsync();
+                return rs;
+            }
+            catch (Exception ex)
+            {
+                await _conPMS.CloseAsync();
+                return 3;
+            }
+        }
+
+        public async Task<int> updateProcessHistory(string appName , string process , string f_Date)
+        {
+            try
+            {
+                var query = @"INSERT INTO lcs_setup.auto_processes( app_name, process_name, created_date, for_date ) VALUES ( @app, @processName, NOW(), @ForDate );";
+
+                await _conPMS.OpenAsync();
+                var rs = await _conPMS.ExecuteAsync(query, new { @app = appName , @processName = process , @ForDate = f_Date } );
+                await _conPMS.CloseAsync();
+                return rs;
+            }
+            catch (Exception ex)
+            {
+                await _conPMS.CloseAsync();
+                return 0;
             }
         }
     }

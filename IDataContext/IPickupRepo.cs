@@ -18,5 +18,9 @@ namespace UPS_Tracking.IDataContext
         Task<List<CallPickupModel>> getInActiveClients();
 
         Task<int> updatePMSClientStatus(List<CallPickupModel> model);
+
+        Task<int> getProcessHistory(string date);
+
+        Task<int> updateProcessHistory(string appName, string process, string f_Date);
     }
 }

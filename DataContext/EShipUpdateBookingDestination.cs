@@ -325,7 +325,31 @@ WHERE b.`CN_NUMBER`IN @cnNumbers;";
             catch (Exception ex)
             {
                 await _conCentral.CloseAsync();
-                throw;
+                return 0;
+            }
+
+        }
+
+        public async Task<int> logFailureEmails(BankBooking model)
+        {
+            try
+            {
+                var query = @"INSERT INTO lcs_eshipment.eship_failure_emails ( email, client_Id, station_id, message, booking_date ) VALUES ( @Email, @Client_Id, @Station_Id, @Remarks, @Booking_Date );";
+
+                await _conCentral.OpenAsync();
+
+
+                var rs = await _conCentral.ExecuteAsync(query, model);
+
+                await _conCentral.CloseAsync();
+
+                return rs;
+
+            }
+            catch (Exception ex)
+            {
+                await _conCentral.CloseAsync();
+                return 0;
             }
 
         }
