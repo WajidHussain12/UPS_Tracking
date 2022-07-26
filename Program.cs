@@ -122,7 +122,7 @@ namespace UPS_Tracking
             ITrigger trigger1 = TriggerBuilder.Create()
                 .WithIdentity("trigger1")
                 .StartNow()
-                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(12, 58))
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(22, 0))
                 .Build();
 
             IJobDetail job3 = JobBuilder.Create<HelloJob>()
@@ -209,7 +209,7 @@ namespace UPS_Tracking
                 .Build();
 
 
-            // Tell quartz to schedule the job using our trigger
+            //Tell quartz to schedule the job using our trigger
             // UPS
             await scheduler.ScheduleJob(job1, trigger1);
             await scheduler.ScheduleJob(job3, trigger3);
@@ -960,11 +960,11 @@ namespace UPS_Tracking
             }
             catch (Exception ex)
             {
-                Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
+                //Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03162574896");
 
-                Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
+                //Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03454998740");
 
-                Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
+                //Program.sendAlertMessage("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"), "03183743628");
 
                 LogMessageToFile("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
                 await Console.Out.WriteLineAsync("EShip Emails Error : " + ex.Message + DateTime.Now.ToString("dd/MM/yyyy hh:mm:ss"));
