@@ -304,6 +304,29 @@ FROM `oms_leopards`.`eship_courier` c;";
 
         }
 
+        // second Email from Billing
+        public async Task<List<BankBooking>> getBillingDataForEmails()
+        {
+            try
+            {
+
+                var query = @"CALL lcs_eshipment.sp_getBillingDataForEmail();";
+
+                await _conBilling.OpenAsync();
+                var rs = await _conBilling.QueryAsync<BankBooking>(query);
+                await _conBilling.CloseAsync();
+
+                return rs.ToList();
+            }
+            catch (Exception ex)
+            {
+                await _conBilling.CloseAsync();
+
+                throw ex;
+            }
+
+        }
+
         public async Task<int> markEmailSent(List<BankBooking> cNs)
         {
             try

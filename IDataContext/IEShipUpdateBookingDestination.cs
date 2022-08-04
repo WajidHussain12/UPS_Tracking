@@ -30,5 +30,7 @@ namespace UPS_Tracking.IDataContext
         Task<int> markEmailSent(List<BankBooking> cNs);
 
         Task<int> logFailureEmails(BankBooking model);
+
+        Task<List<BankBooking>> getBillingDataForEmails();
     }
 }
